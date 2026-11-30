@@ -1,0 +1,18 @@
+services:
+  cookie-sentinel:
+    build: .
+    image: cookie-sentinel:latest
+    container_name: cookie-sentinel
+    restart: unless-stopped
+    ports:
+      - "5000:5000"
+      - "6080:6080"
+    volumes:
+      - ./config:/app/config:ro
+      - ./data:/app/data
+    environment:
+      TZ: Asia/Shanghai
+      VAULT_KEY: ${VAULT_KEY}
+      WECOM_WEBHOOK: ${WECOM_WEBHOOK}
+      FLASK_SECRET: ${FLASK_SECRET}
+    shm_size: "1gb"

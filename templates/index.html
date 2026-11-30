@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cookie Sentinel</title>
+  <style>
+    :root { color-scheme: light; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+    body { margin: 0; padding: 32px; background: #f6f7f9; color: #1f2328; }
+    .wrap { max-width: 1040px; margin: 0 auto; }
+    h1 { font-size: 22px; margin: 0 0 6px; }
+    .sub { color: #5f6368; font-size: 13px; margin-bottom: 24px; }
+    .card { background: #fff; border: 1px solid #e3e6ea; border-radius: 12px; padding: 20px 24px; margin-bottom: 18px; }
+    .bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 18px; flex-wrap: wrap; }
+    .tips { font-size: 13px; color: #5f6368; line-height: 1.7; }
+    .tips code { background: #eef1f4; padding: 2px 6px; border-radius: 4px; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { text-align: left; padding: 11px 10px; border-bottom: 1px solid #eef0f2; vertical-align: middle; }
+    th { color: #5f6368; font-weight: 500; }
+    .tag { display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: 12px; }
+    .valid { background: #e8f5e9; color: #1b5e20; }
+    .expired { background: #fdecea; color: #b3261e; }
+    .unknown { background: #fff4e5; color: #8a5a00; }
+    .error { background: #f3e8fd; color: #6a1b9a; }
+    .none { background: #eef0f2; color: #5f6368; }
+    .actions { display: flex; gap: 6px; flex-wrap: wrap; }
+    button { font: inherit; font-size: 12px; padding: 6px 11px; border: 1px solid #d5d9de; background: #fff; color: #1f2328; border-radius: 7px; cursor: pointer; }
+    button:hover { background: #f4f6f8; }
+    button.primary { background: #1a73e8; color: #fff; border-color: #1a73e8; }
+    .flash { background: #e8f0fe; color: #174ea6; padding: 10px 14px; border-radius: 8px; margin-bottom: 10px; font-size: 13px; }
+    .muted { color: #8a9099; font-size: 12px; }
+    a { color: #1a73e8; }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Cookie Sentinel</h1>
+  <div class="sub">多站点 Cookie / UA 巡检与手动刷新</div>
+
+  {% with messages = get_flashed_messages() %}
+    {% for message in messages %}<div class="flash">{{ message }}</div>{% endfor %}
+  {% endwith %}
+
+  <div class="card">
+    <div class="bar">
+      <div class="tips">
+        手动刷新：先在 <a href="http://localhost:6080/" target="_blank">noVNC 桌面</a> 保持打开，
+        点下方「登录刷新」后在 VNC 里完成登录，再回来点「保存」。
+      </div>
+      <form method="post" action="{{ url_for('check_all') }}">
+        <button class="primary" type="submit">立即巡检全部</button>
+      </form>
+    </div>
+    <div class="tips">
+      提示：站点配置在 <code>config/sites.yaml</code>；Cookie 加密存放在 <code>data/vault/</code>；
+      账号密码不会进入容器配置。
+    </div>
+  </div>
+
+  <div class="card">
+    <table>
+      <thead>
+        <tr><th>站点</th><th>状态</th><th>说明</th><th>上次检测</th><th>操作</th></tr>
+      </thead>
+      <tbody>
+      {% for row in rows %}
+        <tr>
+          <td>
+            <div>{{ row.name }}</div>
+            <div class="muted">{{ row.id }}</div>
+          </td>
+          <td>
+            <span class="tag {{ row.status if row.status in ['valid','expired','unknown','error'] else 'none' }}">
+              {{ row.status }}
+            </span>
+          </td>
+          <td>
+            <div>{{ row.reason or '—' }}</div>
+            {% if row.note %}<div class="muted">{{ row.note }}</div>{% endif %}
+          </td>
+          <td class="muted">{{ row.checked_at or '—' }}</td>
+          <td>
+            <div class="actions">
+              <form method="post" action="{{ url_for('login', site_id=row.id) }}">
+                <button type="submit">登录刷新</button>
+              </form>
+              {% if row.id in sessions %}
+                <form method="post" action="{{ url_for('save', site_id=row.id) }}">
+                  <button class="primary" type="submit">保存</button>
+                </form>
+                <form method="post" action="{{ url_for('discard', site_id=row.id) }}">
+                  <button type="submit">放弃</button>
+                </form>
+              {% endif %}
+              {% if row.cached %}
+                <a href="{{ url_for('export', site_id=row.id) }}">导出</a>
+              {% endif %}
+            </div>
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+</body>
+</html>

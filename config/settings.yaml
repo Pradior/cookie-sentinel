@@ -1,0 +1,13 @@
+schedule:
+  cron: "0 9 * * *"
+
+notification:
+  channels:
+    - wecom
+  only_on_change: true
+
+browser:
+  headless: true
+  viewport:
+    width: 1440
+    height: 900

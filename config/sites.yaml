@@ -1,0 +1,91 @@
+defaults:
+  timeout_seconds: 30
+  proxy: null
+  logged_out_url_patterns:
+    - /login
+    - /signin
+    - /passport
+    - /auth
+  logged_out_texts:
+    - 立即登录
+    - 扫码登录
+    - 登录后查看
+    - log in
+    - sign up
+
+sites:
+  - id: xiaohongshu
+    name: 小红书
+    home_url: https://www.xiaohongshu.com
+    check_url: https://www.xiaohongshu.com/explore
+    logged_in_selectors:
+      - .user-info
+      - .reds-avatar
+      - [class*="avatar"]
+    logged_in_url_patterns:
+      - /explore
+    note: 首次登录需在 VNC 里扫码
+
+  - id: zhihu
+    name: 知乎
+    home_url: https://www.zhihu.com
+    check_url: https://www.zhihu.com/creator
+    logged_in_selectors:
+      - .AppHeader-userInfo
+      - [data-testid="profile"]
+    logged_in_url_patterns:
+      - /creator
+
+  - id: v2ex
+    name: V2EX
+    home_url: https://www.v2ex.com
+    check_url: https://www.v2ex.com/settings
+    logged_in_selectors:
+      - a[href^="/member/"]
+      - #Rightbar
+    logged_in_url_patterns:
+      - /settings
+
+  - id: guokr
+    name: 果壳
+    home_url: https://www.guokr.com
+    check_url: https://www.guokr.com/my/
+    logged_in_selectors:
+      - .nav-user-account
+      - .user-avatar
+    logged_in_url_patterns:
+      - /my/
+
+  - id: douban
+    name: 豆瓣
+    home_url: https://www.douban.com
+    check_url: https://www.douban.com/people/
+    logged_in_selectors:
+      - .nav-user-account
+      - .user-info
+    logged_in_url_patterns:
+      - /people/
+
+  - id: facebook
+    name: Facebook
+    home_url: https://www.facebook.com
+    check_url: https://www.facebook.com/settings
+    proxy: null
+    logged_in_selectors:
+      - [aria-label="Account"]
+      - [aria-label="你的帐户"]
+    logged_in_url_patterns:
+      - /settings
+    note: 国内网络需配置代理
+
+  - id: instagram
+    name: Instagram
+    home_url: https://www.instagram.com
+    check_url: https://www.instagram.com/accounts/edit/
+    proxy: null
+    logged_in_selectors:
+      - '[data-testid="nav-avatar"]'
+      - 'a[href*="/accounts/edit/"]'
+    logged_in_url_patterns:
+      - /accounts/edit
+    note: 国内网络需配置代理
