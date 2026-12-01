@@ -198,4 +198,70 @@ def create_app(vault, worker, settings) -> Flask:
             headers={"Content-Disposition": f'attachment; filename="{site_id}.json"'},
         )
 
+    @app.route("/api/credential/<site_id>")
+    def api_credential(site_id):
+        """返回已保存站点的 UA 与 Cookie，供页面直接查看/复制。"""
+        record = vault.load(site_id)
+        if not record:
+            return jsonify({"error": "not found"}), 404
+
+        state = record.get("storage_state") or {}
+        raw_cookies = state.get("cookies") or []
+        cookies = []
+        for c in raw_cookies:
+            cookies.append({
+                "name": c.get("name", ""),
+                "value": c.get("value", ""),
+                "domain": c.get("domain", ""),
+                "path": c.get("path", "/"),
+                "expires": c.get("expires", -1),
+                "httpOnly": bool(c.get("httpOnly", False)),
+                "secure": bool(c.get("secure", False)),
+            })
+
+        # 格式 1：按域名分组的 name=value; ...（可直接粘到浏览器/curl）
+        grouped: dict[str, list[str]] = {}
+        for c in cookies:
+            grouped.setdefault(c["domain"] or "(未知域名)", []).append(
+                f'{c["name"]}={c["value"]}'
+            )
+        header_lines = []
+        for domain, pairs in grouped.items():
+            header_lines.append(f"# {domain}")
+            header_lines.append("; ".join(pairs))
+            header_lines.append("")
+        header = "\n".join(header_lines).rstrip()
+
+        # 格式 2：Netscape cookie.txt
+        net_lines = ["# Netscape HTTP Cookie File"]
+        for c in cookies:
+            domain = c["domain"]
+            flag = "TRUE" if domain.startswith(".") else "FALSE"
+            expires = c["expires"]
+            if not isinstance(expires, (int, float)) or expires < 0:
+                expires = 0
+            net_lines.append("\t".join([
+                domain, flag, c["path"] or "/",
+                "TRUE" if c["secure"] else "FALSE",
+                str(int(expires)), c["name"], c["value"],
+            ]))
+        netscape = "\n".join(net_lines)
+
+        # 格式 3：完整 JSON（原始记录）
+        jsondump = json.dumps(record, ensure_ascii=False, indent=2)
+
+        site = get_site(site_id) or {}
+        return jsonify({
+            "site_id": site_id,
+            "site_name": site.get("name", site_id),
+            "user_agent": record.get("user_agent", ""),
+            "saved_at": record.get("saved_at", "") or record.get("updated_at", ""),
+            "cookie_count": len(cookies),
+            "formats": {
+                "header": header,
+                "netscape": netscape,
+                "json": jsondump,
+            },
+        })
+
     return app

@@ -28,6 +28,7 @@
     button:hover { background: #f4f6f8; }
     button.primary { background: #1a73e8; color: #fff; border-color: #1a73e8; }
     button.danger { background: #fff; color: #b3261e; border-color: #e6b0ac; }
+    button.active { background: #e8f0fe; color: #174ea6; border-color: #8ab4f8; }
     button:disabled { opacity: 0.55; cursor: not-allowed; }
     .flash { background: #e8f0fe; color: #174ea6; padding: 10px 14px; border-radius: 8px; margin-bottom: 10px; font-size: 13px; }
     .muted { color: #8a9099; font-size: 12px; }
@@ -116,6 +117,7 @@
                 <button type="button" class="js-discard" data-site="{{ row.id }}">放弃</button>
               {% endif %}
               {% if row.cached %}
+                <button type="button" class="js-credential" data-site="{{ row.id }}" data-name="{{ row.name }}">查看凭据</button>
                 <a href="{{ url_for('export', site_id=row.id) }}">导出</a>
               {% endif %}
             </div>
@@ -141,6 +143,37 @@
       <div class="buttons">
         <button type="button" class="danger" id="btn-discard">放弃</button>
         <button type="button" class="primary" id="btn-save">保存并关闭</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="overlay" id="cred-overlay">
+  <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="cred-title">
+    <div class="dialog-head">
+      <strong id="cred-title">凭据</strong>
+      <button type="button" class="close" id="cred-close" title="关闭">&times;</button>
+    </div>
+    <div style="padding:16px 20px; display:flex; flex-direction:column; gap:14px; min-height:0; flex:1; overflow:auto; background:#fff;">
+      <div class="tips" style="color:#b3261e; background:#fdecea; padding:9px 12px; border-radius:8px; margin:0;">
+        Cookie 等同于账号密码，复制后请妥善保管，不要发到公开场合。
+      </div>
+      <div>
+        <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:6px;">
+          <strong style="font-size:13px;">User-Agent</strong>
+          <button type="button" class="js-copy" data-target="cred-ua">复制 UA</button>
+        </div>
+        <textarea id="cred-ua" readonly style="width:100%; box-sizing:border-box; font-size:12px; padding:9px; border:1px solid #d5d9de; border-radius:7px; resize:vertical; min-height:54px; font-family:ui-monospace,monospace;"></textarea>
+      </div>
+      <div style="flex:1; min-height:0; display:flex; flex-direction:column;">
+        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:6px;">
+          <strong style="font-size:13px;">Cookie <span class="muted" id="cred-count"></span></strong>
+          <button type="button" class="js-format active" data-format="header" style="font-size:11px; padding:4px 9px;">name=value</button>
+          <button type="button" class="js-format" data-format="netscape" style="font-size:11px; padding:4px 9px;">Netscape</button>
+          <button type="button" class="js-format" data-format="json" style="font-size:11px; padding:4px 9px;">JSON</button>
+          <button type="button" class="js-copy" data-target="cred-cookie" style="margin-left:auto;">复制 Cookie</button>
+        </div>
+        <textarea id="cred-cookie" readonly style="width:100%; box-sizing:border-box; flex:1; min-height:200px; font-size:12px; padding:9px; border:1px solid #d5d9de; border-radius:7px; resize:vertical; font-family:ui-monospace,monospace; white-space:pre; overflow:auto;"></textarea>
       </div>
     </div>
   </div>
@@ -284,6 +317,85 @@
     btn.addEventListener('click', function () {
       post('/discard/' + encodeURIComponent(btn.dataset.site), function () { location.reload(); });
     });
+  });
+
+  // 查看凭据：UA 与 Cookie 展示 + 一键复制
+  var credOverlay = document.getElementById('cred-overlay');
+  var credTitle = document.getElementById('cred-title');
+  var credUa = document.getElementById('cred-ua');
+  var credCookie = document.getElementById('cred-cookie');
+  var credCount = document.getElementById('cred-count');
+  var currentFormats = {};
+  var currentFormat = 'header';
+
+  function renderCookie() {
+    credCookie.value = currentFormats[currentFormat] || '';
+  }
+
+  document.querySelectorAll('.js-credential').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var siteId = btn.dataset.site;
+      credTitle.textContent = btn.dataset.name + ' · 凭据';
+      credUa.value = '加载中…';
+      credCookie.value = '';
+      credCount.textContent = '';
+      credOverlay.classList.add('open');
+      fetch('/api/credential/' + encodeURIComponent(siteId))
+        .then(function (r) { return r.json(); })
+        .then(function (data) {
+          if (data.error) {
+            credUa.value = '加载失败：' + data.error;
+            return;
+          }
+          credUa.value = data.user_agent || '(未记录)';
+          currentFormats = data.formats || {};
+          credCount.textContent = '（' + data.cookie_count + ' 条' +
+            (data.saved_at ? '，保存于 ' + data.saved_at : '') + '）';
+          currentFormat = 'header';
+          document.querySelectorAll('.js-format').forEach(function (b) {
+            b.classList.toggle('active', b.dataset.format === currentFormat);
+          });
+          renderCookie();
+        })
+        .catch(function (e) {
+          credUa.value = '加载失败：' + e;
+        });
+    });
+  });
+
+  document.querySelectorAll('.js-format').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      currentFormat = btn.dataset.format;
+      document.querySelectorAll('.js-format').forEach(function (b) {
+        b.classList.toggle('active', b === btn);
+      });
+      renderCookie();
+    });
+  });
+
+  document.querySelectorAll('.js-copy').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var el = document.getElementById(btn.dataset.target);
+      var text = el.value;
+      var old = btn.textContent;
+      function done(ok) {
+        btn.textContent = ok ? '已复制' : '复制失败';
+        setTimeout(function () { btn.textContent = old; }, 1500);
+      }
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(function () { done(true); }, function () { done(false); });
+      } else {
+        el.select();
+        try { done(document.execCommand('copy')); } catch (e) { done(false); }
+      }
+    });
+  });
+
+  function closeCred() { credOverlay.classList.remove('open'); }
+  document.getElementById('cred-close').addEventListener('click', closeCred);
+  credOverlay.addEventListener('click', function (e) { if (e.target === credOverlay) closeCred(); });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && credOverlay.classList.contains('open')) closeCred();
   });
 })();
 </script>
