@@ -47,25 +47,25 @@ def create_app(vault, worker, settings) -> Flask:
 
     @app.route("/login/<site_id>", methods=["POST"])
     def login(site_id):
-        site = get_site(site_id)
-        if not site:
-            flash("站点不存在")
-            return redirect(url_for("index"))
         try:
+            site = get_site(site_id)
+            if not site:
+                flash("站点不存在，请检查 config/sites.yaml 是否已上传")
+                return redirect(url_for("index"))
             message = worker.submit(lambda p: start_login(p, site, worker, vault))
             flash(message)
-            flash("noVNC 地址：http://<NAS地址>:6080/")
+            flash("noVNC 地址：请在项目中查看 6080 端口映射")
         except Exception as exc:
             flash(f"打开登录页失败：{exc}")
         return redirect(url_for("index"))
 
     @app.route("/save/<site_id>", methods=["POST"])
     def save(site_id):
-        site = get_site(site_id)
-        if not site:
-            flash("站点不存在")
-            return redirect(url_for("index"))
         try:
+            site = get_site(site_id)
+            if not site:
+                flash("站点不存在，请检查 config/sites.yaml 是否已上传")
+                return redirect(url_for("index"))
             message = worker.submit(lambda p: save_login(p, site, worker, vault))
             status = vault.read_status()
             status[site_id] = {"status": "valid", "reason": "手动刷新", "checked_at": ""}

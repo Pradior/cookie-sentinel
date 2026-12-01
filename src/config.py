@@ -17,9 +17,16 @@ for directory in (VAULT_DIR, PROFILE_DIR, LOG_DIR):
 
 def _load_yaml(name: str) -> dict:
     path = CONFIG_DIR / name
-    with open(path, "r", encoding="utf-8") as fh:
-        data = yaml.safe_load(fh) or {}
-    return data
+    if not path.exists():
+        print(f"警告：配置文件缺失 {path}，使用默认配置", file=__import__("sys").stderr)
+        return {}
+    try:
+        with open(path, "r", encoding="utf-8") as fh:
+            data = yaml.safe_load(fh) or {}
+        return data if isinstance(data, dict) else {}
+    except Exception as exc:
+        print(f"警告：读取配置 {path} 失败：{exc}", file=__import__("sys").stderr)
+        return {}
 
 
 def load_sites() -> list[dict]:
