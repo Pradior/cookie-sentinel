@@ -82,6 +82,8 @@ def start_login(p, site: dict, worker: BrowserWorker, vault) -> str:
 
 
 def save_login(p, site: dict, worker: BrowserWorker, vault) -> str:
+    from .browser import first_page
+
     site_id = site["id"]
     ctx = worker.sessions.get(site_id)
     if not ctx:
