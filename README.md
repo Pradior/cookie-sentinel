@@ -12,13 +12,57 @@
 
 ## 绿联 NAS（UGOS）部署
 
-> 其他 Linux / NAS 通用步骤见下方「通用部署」。
+### 方式一：图形界面直接部署（推荐，无需 SSH）
 
-### 前置：安装 Docker 与开启 SSH
+镜像已构建好发布在 `ghcr.io/pradior/cookie-sentinel:latest`，同时支持 x86 和 ARM，**不需要本地源码构建**。
 
-1. 桌面进入 **应用中心 → Docker → 安装**，选一个空间安装。安装后「文件管理 → 共享文件夹」会自动出现 `docker` 目录。
-2. 进入 **控制面板 → 系统设置 → 开发者模式**，开启 **SSH**。
-3. 建议先在 Docker 应用里配置镜像加速器（镜像页 → 设置 → 镜像仓库 → 加速器配置），否则拉取基础镜像可能超时。
+1. **准备环境变量文件**：在电脑上新建文本文件，填入以下内容，把密钥和 webhook 换成你自己的：
+   ```env
+   VAULT_KEY=你的Fernet密钥
+   WECOM_WEBHOOK=https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=你的key
+   FLASK_SECRET=随便一个长随机字符串
+   ```
+   密钥生成命令：`python3 -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`
+
+2. **在绿联文件管理建目录**：共享文件夹 → `docker` → 新建文件夹 `cookie-sentinel`，进去后再建 `config` 和 `data` 两个子文件夹。把上一步的文件命名为 `.env` 上传进去。
+
+3. **上传配置文件**：把仓库里的 `config/sites.yaml` 和 `config/settings.yaml` 上传到刚才建的 `config` 文件夹。
+
+4. **创建项目**：打开 Docker 应用 → **项目** → **创建** → 项目名填 `cookie-sentinel`，存储路径选刚建的 `cookie-sentinel` 文件夹。
+
+5. **粘贴 Compose**：把 `docker-compose.gui.yml` 的内容粘贴进 Compose 编辑器，点部署。
+
+6. **访问**：`http://NAS的IP:5000/` 控制台，`http://NAS的IP:6080/` noVNC，之后按「首次采集每个站点」操作。
+
+> 如果 GHCR 拉取超时：绿联 Docker 的镜像加速器对 ghcr.io 不一定生效。可改用下方「方式二」SSH 本地构建，或给 NAS 配置代理。
+
+### 方式二：SSH 本地构建
+
+> 适合拉不到 GHCR 镜像、或想改代码后自己构建的场景。
+
+前置：桌面进入 **应用中心 → Docker → 安装**，选一个空间安装。安装后「文件管理 → 共享文件夹」会自动出现 `docker` 目录。方式二还需进入 **控制面板 → 系统设置 → 开发者模式** 开启 **SSH**，并建议配置镜像加速器。
+
+方式一的 Compose 内容（`docker-compose.gui.yml`）：
+
+```yaml
+services:
+  cookie-sentinel:
+    image: ghcr.io/pradior/cookie-sentinel:latest
+    container_name: cookie-sentinel
+    restart: unless-stopped
+    ports:
+      - "5000:5000"
+      - "6080:6080"
+    volumes:
+      - ./config:/app/config:ro
+      - ./data:/app/data
+    environment:
+      TZ: Asia/Shanghai
+      VAULT_KEY: ${VAULT_KEY}
+      WECOM_WEBHOOK: ${WECOM_WEBHOOK}
+      FLASK_SECRET: ${FLASK_SECRET}
+    shm_size: "1gb"
+```
 
 ### 一键部署
 
