@@ -1,5 +1,6 @@
 import json
 import os
+from pathlib import Path
 
 from flask import (
     Flask, Response, flash, jsonify, redirect, render_template, url_for,
@@ -11,7 +12,8 @@ from .worker import close_login, save_login, start_login
 
 
 def create_app(vault, worker, settings) -> Flask:
-    app = Flask(__name__)
+    template_dir = Path(__file__).resolve().parent.parent / "templates"
+    app = Flask(__name__, template_folder=str(template_dir))
     app.secret_key = os.getenv("FLASK_SECRET", "cookie-sentinel-dev")
 
     @app.route("/")
