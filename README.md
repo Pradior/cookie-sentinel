@@ -32,7 +32,7 @@
 
 5. **粘贴 Compose**：把 `docker-compose.gui.yml` 的内容粘贴进 Compose 编辑器，点部署。
 
-6. **访问**：`http://NAS的IP:5000/` 控制台，`http://NAS的IP:6080/` noVNC，之后按「首次采集每个站点」操作。
+6. **访问**：`http://NAS的IP:5000/` 控制台，`http://NAS的IP:6080/vnc.html` noVNC，之后按「首次采集每个站点」操作。
 
 > 如果 GHCR 拉取超时：绿联 Docker 的镜像加速器对 ghcr.io 不一定生效。可改用下方「方式二」SSH 本地构建，或给 NAS 配置代理。
 
@@ -91,7 +91,7 @@ sh deploy.sh   # 再跑一次完成构建
 ### 访问
 
 - 控制台：`http://NAS的IP:5000/`
-- noVNC：`http://NAS的IP:6080/`
+- noVNC：`http://NAS的IP:6080/vnc.html`
 
 之后按下面「首次采集每个站点」操作即可。
 
@@ -133,7 +133,7 @@ docker compose up -d --build
 ### 2. 首次采集每个站点
 
 1. 浏览器打开 `http://<NAS地址>:5000/`
-2. 新开标签页打开 `http://<NAS地址>:6080/`，这是 noVNC 桌面，保持打开
+2. 新开标签页打开 `http://<NAS地址>:6080/vnc.html`，这是 noVNC 桌面，保持打开
 3. 在控制台对应站点点「登录刷新」，VNC 里会出现该站点页面
 4. 在 VNC 里手动登录（扫码 / 账密 / 二次验证都行）
 5. 回到控制台点「保存」，Cookie 和 UA 会加密写入 `data/vault/`

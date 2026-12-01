@@ -24,7 +24,9 @@ RUN pip install --no-cache-dir -r requirements.txt \
 
 COPY . .
 
-RUN chmod +x /app/scripts/entrypoint.sh && mkdir -p /app/data/vault /app/data/profiles /app/data/logs
+RUN chmod +x /app/scripts/entrypoint.sh \
+    && mkdir -p /app/data/vault /app/data/profiles /app/data/logs \
+    && ln -sf /usr/share/novnc/vnc.html /usr/share/novnc/index.html
 
 EXPOSE 5000 6080
 

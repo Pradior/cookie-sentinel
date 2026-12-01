@@ -44,8 +44,13 @@
   <div class="card">
     <div class="bar">
       <div class="tips">
-        手动刷新：先在 <a href="http://localhost:6080/" target="_blank">noVNC 桌面</a> 保持打开，
+        手动刷新：先在 <a href="#" id="novnc-link" target="_blank">noVNC 桌面</a> 保持打开，
         点下方「登录刷新」后在 VNC 里完成登录，再回来点「保存」。
+        <script>
+          // 用当前访问控制台的主机拼接 noVNC 地址，避免 localhost 指向错误设备
+          document.getElementById('novnc-link').href =
+            location.protocol + '//' + location.hostname + ':6080/vnc.html';
+        </script>
       </div>
       <form method="post" action="{{ url_for('check_all') }}">
         <button class="primary" type="submit">立即巡检全部</button>
