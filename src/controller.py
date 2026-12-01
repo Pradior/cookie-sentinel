@@ -66,7 +66,12 @@ def create_app(vault, worker, settings) -> Flask:
                 "checked_at": status.get(site["id"], {}).get("checked_at", ""),
                 "note": site.get("note", ""),
             })
-        return render_template("index.html", rows=rows, sessions=list(worker.sessions))
+        return render_template(
+            "index.html",
+            rows=rows,
+            sessions=list(worker.sessions),
+            novnc_url=os.getenv("NOVNC_PUBLIC_URL", "").strip(),
+        )
 
     @app.route("/check", methods=["POST"])
     def check_all():
@@ -81,18 +86,26 @@ def create_app(vault, worker, settings) -> Flask:
             flash(f"巡检失败：{exc}")
         return redirect(url_for("index"))
 
+    def _is_ajax() -> bool:
+        return request.headers.get("X-Requested-With") == "XMLHttpRequest"
+
     @app.route("/login/<site_id>", methods=["POST"])
     def login(site_id):
         try:
             site = get_site(site_id)
             if not site:
-                flash("站点不存在，请检查 config/sites.yaml 是否已上传")
-                return redirect(url_for("index"))
+                msg = "站点不存在，请检查 config/sites.yaml 是否已上传"
+                flash(msg)
+                return jsonify({"ok": False, "message": msg}) if _is_ajax() else redirect(url_for("index"))
             message = worker.submit(lambda p: start_login(p, site, worker, vault))
             flash(message)
-            flash("noVNC 地址：请在项目中查看 6080 端口映射")
+            if _is_ajax():
+                return jsonify({"ok": True, "message": message, "site_name": site["name"]})
         except Exception as exc:
-            flash(f"打开登录页失败：{exc}")
+            msg = f"打开登录页失败：{exc}"
+            flash(msg)
+            if _is_ajax():
+                return jsonify({"ok": False, "message": msg})
         return redirect(url_for("index"))
 
     @app.route("/save/<site_id>", methods=["POST"])
@@ -100,20 +113,29 @@ def create_app(vault, worker, settings) -> Flask:
         try:
             site = get_site(site_id)
             if not site:
-                flash("站点不存在，请检查 config/sites.yaml 是否已上传")
-                return redirect(url_for("index"))
+                msg = "站点不存在，请检查 config/sites.yaml 是否已上传"
+                flash(msg)
+                return jsonify({"ok": False, "message": msg}) if _is_ajax() else redirect(url_for("index"))
             message = worker.submit(lambda p: save_login(p, site, worker, vault))
             status = vault.read_status()
             status[site_id] = {"status": "valid", "reason": "手动刷新", "checked_at": ""}
             vault.write_status(status)
             flash(message)
+            if _is_ajax():
+                return jsonify({"ok": True, "message": message})
         except Exception as exc:
-            flash(f"保存失败：{exc}")
+            msg = f"保存失败：{exc}"
+            flash(msg)
+            if _is_ajax():
+                return jsonify({"ok": False, "message": msg})
         return redirect(url_for("index"))
 
     @app.route("/discard/<site_id>", methods=["POST"])
     def discard(site_id):
-        flash(close_login(site_id, worker))
+        message = close_login(site_id, worker)
+        flash(message)
+        if _is_ajax():
+            return jsonify({"ok": True, "message": message})
         return redirect(url_for("index"))
 
     @app.route("/api/status")

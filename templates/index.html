@@ -27,9 +27,26 @@
     button { font: inherit; font-size: 12px; padding: 6px 11px; border: 1px solid #d5d9de; background: #fff; color: #1f2328; border-radius: 7px; cursor: pointer; }
     button:hover { background: #f4f6f8; }
     button.primary { background: #1a73e8; color: #fff; border-color: #1a73e8; }
+    button.danger { background: #fff; color: #b3261e; border-color: #e6b0ac; }
+    button:disabled { opacity: 0.55; cursor: not-allowed; }
     .flash { background: #e8f0fe; color: #174ea6; padding: 10px 14px; border-radius: 8px; margin-bottom: 10px; font-size: 13px; }
     .muted { color: #8a9099; font-size: 12px; }
     a { color: #1a73e8; }
+
+    .overlay { display: none; position: fixed; inset: 0; background: rgba(20, 24, 30, 0.55); z-index: 100; align-items: center; justify-content: center; padding: 20px; }
+    .overlay.open { display: flex; }
+    .dialog { background: #fff; border-radius: 14px; width: min(1080px, 96vw); height: min(760px, 94vh); display: flex; flex-direction: column; overflow: hidden; }
+    .dialog-head { display: flex; align-items: center; justify-content: space-between; padding: 14px 20px; border-bottom: 1px solid #e3e6ea; }
+    .dialog-head strong { font-size: 15px; font-weight: 500; }
+    .dialog-head .close { border: none; background: none; font-size: 20px; line-height: 1; padding: 2px 8px; color: #5f6368; }
+    .dialog-body { flex: 1; min-height: 0; background: #1a1d21; }
+    .dialog-body iframe { width: 100%; height: 100%; border: 0; display: block; }
+    .dialog-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 20px; border-top: 1px solid #e3e6ea; }
+    .dialog-foot .hint { font-size: 12px; color: #5f6368; }
+    .dialog-foot .buttons { display: flex; gap: 8px; }
+    .dialog-foot button { font-size: 13px; padding: 8px 16px; }
+    .spinner { display: inline-block; width: 12px; height: 12px; border: 2px solid #c8d2de; border-top-color: #1a73e8; border-radius: 50%; animation: spin 0.8s linear infinite; vertical-align: -2px; margin-right: 6px; }
+    @keyframes spin { to { transform: rotate(360deg); } }
   </style>
 </head>
 <body>
@@ -44,13 +61,7 @@
   <div class="card">
     <div class="bar">
       <div class="tips">
-        手动刷新：先在 <a href="#" id="novnc-link" target="_blank">noVNC 桌面</a> 保持打开，
-        点下方「登录刷新」后在 VNC 里完成登录，再回来点「保存」。
-        <script>
-          // 用当前访问控制台的主机拼接 noVNC 地址，避免 localhost 指向错误设备
-          document.getElementById('novnc-link').href =
-            location.protocol + '//' + location.hostname + ':6080/vnc.html';
-        </script>
+        点站点右侧「登录刷新」会在下方弹窗中打开远程桌面，登录完成后直接点「保存并关闭」即可。
       </div>
       <form method="post" action="{{ url_for('check_all') }}">
         <button class="primary" type="submit">立即巡检全部</button>
@@ -86,16 +97,10 @@
           <td class="muted">{{ row.checked_at or '—' }}</td>
           <td>
             <div class="actions">
-              <form method="post" action="{{ url_for('login', site_id=row.id) }}">
-                <button type="submit">登录刷新</button>
-              </form>
+              <button type="button" class="js-login primary" data-site="{{ row.id }}" data-name="{{ row.name }}">登录刷新</button>
               {% if row.id in sessions %}
-                <form method="post" action="{{ url_for('save', site_id=row.id) }}">
-                  <button class="primary" type="submit">保存</button>
-                </form>
-                <form method="post" action="{{ url_for('discard', site_id=row.id) }}">
-                  <button type="submit">放弃</button>
-                </form>
+                <button type="button" class="js-save primary" data-site="{{ row.id }}">保存</button>
+                <button type="button" class="js-discard" data-site="{{ row.id }}">放弃</button>
               {% endif %}
               {% if row.cached %}
                 <a href="{{ url_for('export', site_id=row.id) }}">导出</a>
@@ -108,5 +113,132 @@
     </table>
   </div>
 </div>
+
+<div class="overlay" id="overlay">
+  <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="dialog-title">
+    <div class="dialog-head">
+      <strong id="dialog-title">远程桌面</strong>
+      <button type="button" class="close" id="btn-close" title="关闭">&times;</button>
+    </div>
+    <div class="dialog-body">
+      <iframe id="novnc-frame" title="noVNC 远程桌面" allow="clipboard-read; clipboard-write"></iframe>
+    </div>
+    <div class="dialog-foot">
+      <div class="hint" id="dialog-hint">在远程桌面里完成登录，然后点右侧「保存并关闭」</div>
+      <div class="buttons">
+        <button type="button" class="danger" id="btn-discard">放弃</button>
+        <button type="button" class="primary" id="btn-save">保存并关闭</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  var configuredUrl = {{ novnc_url | tojson }};
+  var overlay = document.getElementById('overlay');
+  var frame = document.getElementById('novnc-frame');
+  var title = document.getElementById('dialog-title');
+  var hint = document.getElementById('dialog-hint');
+  var btnSave = document.getElementById('btn-save');
+  var btnDiscard = document.getElementById('btn-discard');
+  var activeSite = null;
+
+  function novncUrl() {
+    if (configuredUrl) return configuredUrl;
+    return location.protocol + '//' + location.hostname + ':6080/vnc.html';
+  }
+
+  function post(path, onDone) {
+    fetch(path, {
+      method: 'POST',
+      headers: { 'X-Requested-With': 'XMLHttpRequest' }
+    }).then(function (r) { return r.json(); }).then(onDone).catch(function (e) {
+      hint.textContent = '请求失败：' + e;
+    });
+  }
+
+  function openDialog(siteId, siteName) {
+    activeSite = siteId;
+    title.textContent = siteName + ' · 远程桌面';
+    hint.innerHTML = '<span class="spinner"></span>正在连接远程桌面…';
+    frame.src = novncUrl();
+    overlay.classList.add('open');
+    btnSave.disabled = false;
+    btnDiscard.disabled = false;
+    setTimeout(function () {
+      hint.textContent = '在远程桌面里完成登录，然后点「保存并关闭」';
+    }, 2500);
+  }
+
+  function closeDialog() {
+    overlay.classList.remove('open');
+    frame.src = 'about:blank';
+    activeSite = null;
+  }
+
+  document.querySelectorAll('.js-login').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var siteId = btn.dataset.site;
+      var siteName = btn.dataset.name;
+      btn.disabled = true;
+      btn.innerHTML = '<span class="spinner"></span>正在打开…';
+      post('/login/' + encodeURIComponent(siteId), function (data) {
+        btn.disabled = false;
+        btn.textContent = '登录刷新';
+        if (data.ok) {
+          openDialog(siteId, siteName);
+        } else {
+          hint.textContent = data.message;
+          alert(data.message);
+        }
+      });
+    });
+  });
+
+  btnSave.addEventListener('click', function () {
+    if (!activeSite) return;
+    btnSave.disabled = true;
+    btnSave.textContent = '保存中…';
+    post('/save/' + encodeURIComponent(activeSite), function (data) {
+      btnSave.disabled = false;
+      btnSave.textContent = '保存并关闭';
+      if (data.ok) location.reload();
+      else hint.textContent = data.message;
+    });
+  });
+
+  function discardActive() {
+    if (!activeSite) { closeDialog(); return; }
+    post('/discard/' + encodeURIComponent(activeSite), function () {
+      closeDialog();
+      location.reload();
+    });
+  }
+
+  btnDiscard.addEventListener('click', discardActive);
+  document.getElementById('btn-close').addEventListener('click', discardActive);
+  overlay.addEventListener('click', function (e) {
+    if (e.target === overlay) discardActive();
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && overlay.classList.contains('open')) discardActive();
+  });
+
+  document.querySelectorAll('.js-save').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      post('/save/' + encodeURIComponent(btn.dataset.site), function (data) {
+        if (data.ok) location.reload();
+        else alert(data.message);
+      });
+    });
+  });
+  document.querySelectorAll('.js-discard').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      post('/discard/' + encodeURIComponent(btn.dataset.site), function () { location.reload(); });
+    });
+  });
+})();
+</script>
 </body>
 </html>

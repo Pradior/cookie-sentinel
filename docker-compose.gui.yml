@@ -14,4 +14,5 @@ services:
       VAULT_KEY: ${VAULT_KEY}
       WECOM_WEBHOOK: ${WECOM_WEBHOOK}
       FLASK_SECRET: ${FLASK_SECRET}
+      NOVNC_PUBLIC_URL: ${NOVNC_PUBLIC_URL:-}
     shm_size: "1gb"
