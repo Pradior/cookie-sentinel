@@ -1,9 +1,10 @@
 import json
 import os
+import traceback
 from pathlib import Path
 
 from flask import (
-    Flask, Response, flash, jsonify, redirect, render_template, url_for,
+    Flask, Response, flash, jsonify, redirect, render_template, request, url_for,
 )
 
 from .checker import run_checks
@@ -15,6 +16,18 @@ def create_app(vault, worker, settings) -> Flask:
     template_dir = Path(__file__).resolve().parent.parent / "templates"
     app = Flask(__name__, template_folder=str(template_dir))
     app.secret_key = os.getenv("FLASK_SECRET", "cookie-sentinel-dev")
+
+    @app.errorhandler(500)
+    def internal_error(error):
+        # 把真实异常打到容器日志，方便在绿联日志页定位
+        print(f"[500] {request.method} {request.path}", file=__import__("sys").stderr)
+        traceback.print_exc(file=__import__("sys").stderr)
+        return (
+            "<h2>500 内部错误</h2>"
+            "<p>请在绿联容器日志页查看 <code>app.log</code> 中的 traceback。</p>"
+            "<p><a href='/'>返回首页</a></p>",
+            500,
+        )
 
     @app.route("/")
     def index():
