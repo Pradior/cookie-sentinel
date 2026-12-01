@@ -67,9 +67,22 @@
         <button class="primary" type="submit">立即巡检全部</button>
       </form>
     </div>
-    <div class="tips">
-      提示：站点配置在 <code>config/sites.yaml</code>；Cookie 加密存放在 <code>data/vault/</code>；
-      账号密码不会进入容器配置。
+  </div>
+
+  <div class="card">
+    <div class="bar">
+      <strong style="font-size:14px;">远程桌面地址（noVNC）</strong>
+      <span class="muted" id="novnc-saved-hint">{% if novnc_url %}已配置{% else %}未配置 · 请填写{% endif %}</span>
+    </div>
+    <div class="tips" style="margin-bottom:10px;">
+      填绿联里 noVNC 实际映射的端口，例如 <code>http://192.168.8.245:16080/vnc.html</code>。
+      保存在 <code>data/settings.json</code>，以后改端口只需在这里改，<b>不用重建容器</b>。
+      留空则自动尝试当前主机 6080 端口。
+    </div>
+    <div style="display:flex; gap:8px; flex-wrap:wrap;">
+      <input type="text" id="novnc-url-input" value="{{ novnc_url }}" placeholder="http://NAS地址:映射端口/vnc.html"
+             style="flex:1; min-width:260px; font:inherit; font-size:13px; padding:8px 10px; border:1px solid #d5d9de; border-radius:7px;">
+      <button type="button" class="primary" id="btn-save-novnc" style="font-size:13px; padding:8px 16px;">保存地址</button>
     </div>
   </div>
 
@@ -142,12 +155,46 @@
   var hint = document.getElementById('dialog-hint');
   var btnSave = document.getElementById('btn-save');
   var btnDiscard = document.getElementById('btn-discard');
+  var urlInput = document.getElementById('novnc-url-input');
+  var saveUrlBtn = document.getElementById('btn-save-novnc');
+  var savedHint = document.getElementById('novnc-saved-hint');
   var activeSite = null;
 
   function novncUrl() {
     if (configuredUrl) return configuredUrl;
     return location.protocol + '//' + location.hostname + ':6080/vnc.html';
   }
+
+  saveUrlBtn.addEventListener('click', function () {
+    var url = urlInput.value.trim();
+    saveUrlBtn.disabled = true;
+    saveUrlBtn.textContent = '保存中…';
+    fetch('/api/config/novnc', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ url: url })
+    }).then(function (r) { return r.json(); }).then(function (data) {
+      saveUrlBtn.disabled = false;
+      saveUrlBtn.textContent = '保存地址';
+      if (data.ok) {
+        configuredUrl = data.url;
+        savedHint.textContent = data.url ? '已配置' : '未配置 · 请填写';
+        savedHint.style.color = '#1b5e20';
+      } else {
+        savedHint.textContent = data.message;
+        savedHint.style.color = '#b3261e';
+      }
+    }).catch(function (e) {
+      saveUrlBtn.disabled = false;
+      saveUrlBtn.textContent = '保存地址';
+      savedHint.textContent = '请求失败：' + e;
+      savedHint.style.color = '#b3261e';
+    });
+  });
+
+  frame.addEventListener('error', function () {
+    hint.innerHTML = '远程桌面加载失败。请检查上面的「远程桌面地址」是否填写正确（端口是绿联里映射的宿主端口），保存后重试。';
+  });
 
   function post(path, onDone) {
     fetch(path, {

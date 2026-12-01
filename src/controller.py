@@ -35,6 +35,36 @@ def _resolve_secret_key() -> str:
     return key
 
 
+NOVNC_CONFIG_FILE = DATA_DIR / "settings.json"
+
+
+def _load_novnc_url() -> str:
+    """页面上保存的地址优先；其次兼容 .env 的 NOVNC_PUBLIC_URL。"""
+    try:
+        if NOVNC_CONFIG_FILE.exists():
+            data = json.loads(NOVNC_CONFIG_FILE.read_text(encoding="utf-8"))
+            url = str(data.get("novnc_url", "")).strip()
+            if url:
+                return url
+    except Exception:
+        pass
+    return os.getenv("NOVNC_PUBLIC_URL", "").strip()
+
+
+def _save_novnc_url(url: str) -> None:
+    try:
+        data = {}
+        if NOVNC_CONFIG_FILE.exists():
+            data = json.loads(NOVNC_CONFIG_FILE.read_text(encoding="utf-8"))
+    except Exception:
+        data = {}
+    data["novnc_url"] = url.strip()
+    NOVNC_CONFIG_FILE.parent.mkdir(parents=True, exist_ok=True)
+    NOVNC_CONFIG_FILE.write_text(
+        json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
+
+
 def create_app(vault, worker, settings) -> Flask:
     template_dir = Path(__file__).resolve().parent.parent / "templates"
     app = Flask(__name__, template_folder=str(template_dir))
@@ -70,7 +100,7 @@ def create_app(vault, worker, settings) -> Flask:
             "index.html",
             rows=rows,
             sessions=list(worker.sessions),
-            novnc_url=os.getenv("NOVNC_PUBLIC_URL", "").strip(),
+            novnc_url=_load_novnc_url(),
         )
 
     @app.route("/check", methods=["POST"])
@@ -141,6 +171,20 @@ def create_app(vault, worker, settings) -> Flask:
     @app.route("/api/status")
     def api_status():
         return jsonify(vault.read_status())
+
+    @app.route("/api/config/novnc", methods=["GET", "POST"])
+    def api_novnc_config():
+        if request.method == "POST":
+            url = (request.get_json(silent=True) or {}).get("url", "")
+            url = str(url).strip()
+            if url and not (url.startswith("http://") or url.startswith("https://")):
+                return jsonify({"ok": False, "message": "地址需以 http:// 或 https:// 开头"})
+            try:
+                _save_novnc_url(url)
+                return jsonify({"ok": True, "url": url, "message": "已保存 noVNC 地址"})
+            except Exception as exc:
+                return jsonify({"ok": False, "message": f"保存失败：{exc}"})
+        return jsonify({"url": _load_novnc_url()})
 
     @app.route("/api/export/<site_id>")
     def export(site_id):
