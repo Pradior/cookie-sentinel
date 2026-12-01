@@ -10,22 +10,57 @@
 - `data/profiles/`：各站点独立浏览器 profile
 - `data/logs/`：运行日志
 
-## 部署
+## 绿联 NAS（UGOS）部署
 
-### 0. 先确认 NAS 架构
+> 其他 Linux / NAS 通用步骤见下方「通用部署」。
 
-官方 Playwright 镜像 `v1.49.1-noble` 只提供 **amd64**（x86_64）。在 NAS 上先执行：
+### 前置：安装 Docker 与开启 SSH
+
+1. 桌面进入 **应用中心 → Docker → 安装**，选一个空间安装。安装后「文件管理 → 共享文件夹」会自动出现 `docker` 目录。
+2. 进入 **控制面板 → 系统设置 → 开发者模式**，开启 **SSH**。
+3. 建议先在 Docker 应用里配置镜像加速器（镜像页 → 设置 → 镜像仓库 → 加速器配置），否则拉取基础镜像可能超时。
+
+### 一键部署
+
+用终端 SSH 连接 NAS（Windows 可用 PowerShell 或 Tabby）：
 
 ```bash
-uname -m
+ssh 管理员账号@NAS的IP
+sudo -i
+cd /volume1/docker          # 若存储空间不是 1，改成实际卷号
+git clone https://github.com/Pradior/cookie-sentinel.git
+cd cookie-sentinel
+sh deploy.sh
 ```
 
-- 输出 `x86_64`：直接按下面步骤走。
-- 输出 `aarch64` / `armv7l`：把 `Dockerfile` 第一行改为 `FROM python:3.12-slim-bookworm`，并在 pip 安装后加一行 `RUN playwright install chromium --with-deps`，其余不变。ARM 上 Chromium 由 Debian 源提供，首次构建会慢一些。
+脚本会自动：检测架构选择对应 Dockerfile（`x86_64` 用官方镜像，`aarch64` 用 ARM 兼容镜像）、生成 `.env` 和密钥、检查端口、构建启动。
+
+**第一次运行会在生成 `.env` 后停下**，提示你去填企业微信群机器人地址：
+
+```bash
+vi .env        # 把 WECOM_WEBHOOK= 后面填上完整 webhook 地址
+sh deploy.sh   # 再跑一次完成构建
+```
+
+不会用 `vi` 的话，也可以在绿联「文件管理」里找到 `docker/cookie-sentinel/.env`，用文本编辑器打开填写。
+
+### 访问
+
+- 控制台：`http://NAS的IP:5000/`
+- noVNC：`http://NAS的IP:6080/`
+
+之后按下面「首次采集每个站点」操作即可。
+
+### 绿联常见问题
+
+- **构建时拉不到镜像**：确认已配置镜像加速器；ARM 机型用 `Dockerfile.arm64` 时还需要能访问 `playwright.azureedge.net` 下载 Chromium，网络不通的话可在电脑上构建好镜像再 `docker save` 传到 NAS `docker load`。
+- **端口冲突**：5000/6080 被占用时，改 `docker-compose.yml` 里 `ports` 的左侧端口（如 `"5001:5000"`），浏览器访问改用新端口，右侧不要动。
+- **容器反复重启**：`docker compose logs -f` 看日志，最常见是 `.env` 里 webhook 为空或密钥格式错误。
+- **数据持久化**：Cookie、profile、日志都在项目的 `data/` 目录（已挂载到容器），只要不删这个目录，重建容器不会丢。
+
+## 通用部署
 
 ### 1. 准备密钥
-
-在内网任意有 Python 的机器上执行（NAS 上若没有 Python，可在电脑执行后复制结果）：
 
 ```bash
 python3 -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
@@ -39,13 +74,19 @@ WECOM_WEBHOOK=https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=你的key
 FLASK_SECRET=随便一个长随机字符串
 ```
 
-### 2. 构建并启动
+ARM 设备（如 DH4300 Plus）构建时执行：
+
+```bash
+DOCKERFILE=Dockerfile.arm64 docker compose up -d --build
+```
+
+x86 设备直接：
 
 ```bash
 docker compose up -d --build
 ```
 
-### 3. 首次采集每个站点
+### 2. 首次采集每个站点
 
 1. 浏览器打开 `http://<NAS地址>:5000/`
 2. 新开标签页打开 `http://<NAS地址>:6080/`，这是 noVNC 桌面，保持打开
@@ -56,7 +97,7 @@ docker compose up -d --build
 
 以后过期时重复第 3–5 步。
 
-### 4. 巡检
+### 3. 巡检
 
 默认每天 09:00 自动巡检一次，结果写进 `data/status.json`；有新过期站点时推送企业微信。也可在控制台点「立即巡检全部」。
 

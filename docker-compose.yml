@@ -1,6 +1,8 @@
 services:
   cookie-sentinel:
-    build: .
+    build:
+      context: .
+      dockerfile: ${DOCKERFILE:-Dockerfile}
     image: cookie-sentinel:latest
     container_name: cookie-sentinel
     restart: unless-stopped
