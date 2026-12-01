@@ -1,5 +1,7 @@
 import json
 import os
+import secrets
+import sys
 import traceback
 from pathlib import Path
 
@@ -8,20 +10,41 @@ from flask import (
 )
 
 from .checker import run_checks
-from .config import get_site, load_sites
+from .config import DATA_DIR, get_site, load_sites
 from .worker import close_login, save_login, start_login
+
+
+def _resolve_secret_key() -> str:
+    """优先用 .env 的值；留空则生成并持久化一个随机 key，避免 flash() 报 500。"""
+    key = os.getenv("FLASK_SECRET", "").strip()
+    if key:
+        return key
+    key_file = DATA_DIR / "flask_secret.key"
+    if key_file.exists():
+        cached = key_file.read_text(encoding="ascii").strip()
+        if cached:
+            return cached
+    key = secrets.token_hex(32)
+    key_file.parent.mkdir(parents=True, exist_ok=True)
+    key_file.write_text(key, encoding="ascii")
+    try:
+        os.chmod(key_file, 0o600)
+    except OSError:
+        pass
+    print(f"已生成 Flask secret key 并保存到 {key_file}", file=sys.stderr)
+    return key
 
 
 def create_app(vault, worker, settings) -> Flask:
     template_dir = Path(__file__).resolve().parent.parent / "templates"
     app = Flask(__name__, template_folder=str(template_dir))
-    app.secret_key = os.getenv("FLASK_SECRET", "cookie-sentinel-dev")
+    app.secret_key = _resolve_secret_key()
 
     @app.errorhandler(500)
     def internal_error(error):
         # 把真实异常打到容器日志，方便在绿联日志页定位
-        print(f"[500] {request.method} {request.path}", file=__import__("sys").stderr)
-        traceback.print_exc(file=__import__("sys").stderr)
+        print(f"[500] {request.method} {request.path}", file=sys.stderr)
+        traceback.print_exc(file=sys.stderr)
         return (
             "<h2>500 内部错误</h2>"
             "<p>请在绿联容器日志页查看 <code>app.log</code> 中的 traceback。</p>"
