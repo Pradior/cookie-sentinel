@@ -89,3 +89,20 @@ sites:
     logged_in_url_patterns:
       - /accounts/edit
     note: 国内网络需配置代理
+
+  - id: x
+    name: X.com
+    home_url: https://x.com
+    check_url: https://x.com/home
+    proxy: null
+    logged_in_selectors:
+      - '[data-testid="SideNav_AccountSwitcher_Button"]'
+      - '[data-testid="primaryColumn"]'
+      - 'a[href="/compose/post"]'
+    logged_in_url_patterns:
+      - /home
+    logged_out_url_patterns:
+      - /i/flow/login
+      - /login
+      - /signin
+    note: 国内网络需配置代理，首次登录需在 VNC 中完成
